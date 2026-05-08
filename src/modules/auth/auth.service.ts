@@ -5,25 +5,27 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { AuthPayloadDto } from './dto/auth.dto';
-import { PrismaService } from '../../prisma/prisma.service';
 import * as bcrypt from 'bcrypt';
 import { JwtService } from '@nestjs/jwt';
 import { GoogleAuthDto } from './dto/google-auth.dto';
 import { UserRole } from '../../common/enums/user-role.enum';
 import { AccessToken } from 'livekit-server-sdk';
 import { MailService } from '../mail/mail.service';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+import { User, UserDocument } from '../users/schemas/user.schema';
 
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
 
   constructor(
-    private prisma: PrismaService,
+    @InjectModel(User.name) private userModel: Model<UserDocument>,
     private jwtService: JwtService,
     private mailService: MailService,
   ) {}
 
-  private buildJwtPayload(user: { id: number; role: string; email: string }) {
+  private buildJwtPayload(user: any) {
     return {
       sub: user.id,
       id: user.id,
@@ -33,9 +35,7 @@ export class AuthService {
   }
 
   async login(dto: AuthPayloadDto) {
-    const user = await this.prisma.user.findUnique({
-      where: { email: dto.email },
-    });
+    const user = await this.userModel.findOne({ email: dto.email });
 
     if (!user) {
       throw new UnauthorizedException('no email id is available');
@@ -56,7 +56,6 @@ export class AuthService {
     }
 
     const token = this.jwtService.sign(this.buildJwtPayload(user));
-    const profile = user as typeof user & { fullName?: string | null; avatar?: string | null };
 
     return {
       message: 'Login successful',
@@ -65,28 +64,25 @@ export class AuthService {
         id: user.id,
         email: user.email,
         role: user.role,
-        fullName: profile.fullName ?? null,
-        avatar: profile.avatar ?? null,
+        fullName: user.fullName ?? null,
+        avatar: user.avatar ?? null,
       },
     };
   }
 
   async register(dto: AuthPayloadDto) {
-    const existingUser = await this.prisma.user.findUnique({
-      where: { email: dto.email },
-    });
+    const existingUser = await this.userModel.findOne({ email: dto.email });
     if (existingUser) {
       throw new UnauthorizedException('Email already in use');
     }
     const hashedPassword = await bcrypt.hash(dto.password, 10);
 
-    const newUser = await this.prisma.user.create({
-      data: {
-        email: dto.email,
-        role: dto.role,
-        password: hashedPassword,
-      },
+    const newUser = await this.userModel.create({
+      email: dto.email,
+      role: dto.role,
+      password: hashedPassword,
     });
+
     return {
       message: 'User registered successfully',
       user: {
@@ -102,27 +98,19 @@ export class AuthService {
     const fullName = dto.name?.trim() || null;
     const avatar = dto.avatar?.trim() || null;
     const googleId = dto.googleId?.trim() || null;
-    const existingUser = await this.prisma.user.findUnique({
-      where: { email },
-    });
 
-    const user = await this.prisma.user.upsert({
-      where: { email },
-      update: {
+    const existingUser = await this.userModel.findOne({ email });
+
+    const user = await this.userModel.findOneAndUpdate(
+      { email },
+      {
         fullName,
         avatar,
         googleId,
         isActive: true,
-      } as any,
-      create: {
-        email,
-        fullName,
-        avatar,
-        googleId,
-        role: UserRole.FREELANCER,
-        isActive: true,
-      } as any,
-    });
+      },
+      { upsert: true, new: true },
+    );
 
     if (!existingUser) {
       try {
@@ -135,7 +123,6 @@ export class AuthService {
     }
 
     const token = this.jwtService.sign(this.buildJwtPayload(user));
-    const profile = user as typeof user & { fullName?: string | null; avatar?: string | null };
 
     return {
       success: true,
@@ -144,8 +131,8 @@ export class AuthService {
       user: {
         id: user.id,
         email: user.email,
-        fullName: profile.fullName ?? null,
-        avatar: profile.avatar ?? null,
+        fullName: user.fullName ?? null,
+        avatar: user.avatar ?? null,
         role: user.role,
       },
     };

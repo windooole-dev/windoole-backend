@@ -1,10 +1,13 @@
 import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
 import { SubCategoryService } from './sub-category.service';
 import { SubCategoryController } from './sub-category.controller';
-import { PrismaModule } from '../../prisma/prisma.module';
+import { SubCategory, SubCategorySchema } from './schemas/sub-category.schema';
 
 @Module({
-  imports: [PrismaModule],
+  imports: [
+    MongooseModule.forFeature([{ name: SubCategory.name, schema: SubCategorySchema }]),
+  ],
   controllers: [SubCategoryController],
   providers: [SubCategoryService],
 })

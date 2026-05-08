@@ -13,7 +13,9 @@ import { PaymentsModule } from './modules/payments/payments.module';
 import { CategoryModule } from './modules/category/category.module';
 import { SubCategoryModule } from './modules/sub-category/sub-category.module';
 import { ReferenceModule } from './modules/reference/reference.module';
-import { PrismaModule } from './prisma/prisma.module';
+import { RoomsModule } from './modules/rooms/rooms.module';
+import { MongooseModule } from '@nestjs/mongoose';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { AppMailModule } from './modules/mail/mail.module';
 
 @Module({
@@ -21,11 +23,18 @@ import { AppMailModule } from './modules/mail/mail.module';
     AppConfigModule,
     AuthModule,
     AppMailModule,
-    PrismaModule,
+    MongooseModule.forRootAsync({
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (configService: ConfigService) => ({
+        uri: configService.get<string>('MONGODB_URI'),
+      }),
+    }),
     CategoryModule,
     SubCategoryModule,
     ReferenceModule,
-    // UsersModule,
+    RoomsModule,
+    UsersModule,
     // FreelancerModule,
     // BusinessModule,
     // JobsModule,
