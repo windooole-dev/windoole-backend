@@ -1,5 +1,5 @@
 export enum UserRole {
-  FREELANCER = 'FREELANCER',
-  BUSINESS = 'BUSINESS',
+  GUEST = 'GUEST',
+  HOST = 'HOST',
   ADMIN = 'ADMIN',
 }
